@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreTransactionRequest;
+use App\Http\Requests\UpdateTransactionRequest;
 use App\Models\Transaction;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class TransactionController extends Controller
 {
-      public function index(Request $request)
+    public function index(Request $request)
     {
         $transactions = $request->user()
             ->transactions()
@@ -50,10 +53,11 @@ class TransactionController extends Controller
         return view('transactions.create', compact('categories'));
     }
 
-    public function store(Request $request)
+    public function store(StoreTransactionRequest $request): RedirectResponse
     {
-        $validated = $this->validateTransaction($request);
+        $validated = $request->validated();
 
+        $this->ensureCategoryBelongsToUser($request, $validated['category_id']);
         $request->user()
             ->transactions()
             ->create($validated);
@@ -75,11 +79,11 @@ class TransactionController extends Controller
         return view('transactions.edit', compact('transaction', 'categories'));
     }
 
-    public function update(Request $request, Transaction $transaction)
+    public function update(UpdateTransactionRequest $request, Transaction $transaction): RedirectResponse
     {
-        abort_unless($transaction->user_id === $request->user()->id, 403);
+        $validated = $request->validated();
 
-        $validated = $this->validateTransaction($request);
+        $this->ensureCategoryBelongsToUser($request, $validated['category_id']);
 
         $transaction->update($validated);
 
@@ -99,25 +103,13 @@ class TransactionController extends Controller
             ->with('success', 'Lançamento excluído com sucesso.');
     }
 
-    private function validateTransaction(Request $request): array
+    private function ensureCategoryBelongsToUser(Request $request, int|string $categoryId): void
     {
-        $validated = $request->validate([
-            'description' => ['required', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'type' => ['required', 'in:income,expense'],
-            'date' => ['required', 'date'],
-            'category_id' => ['required', 'exists:categories,id'],
-            'notes' => ['nullable', 'string'],
-            'status' => ['required', 'in:paid,pending,cancelled'],
-        ]);
-
         $categoryBelongsToUser = $request->user()
             ->categories()
-            ->where('id', $validated['category_id'])
+            ->where('id', $categoryId)
             ->exists();
 
         abort_unless($categoryBelongsToUser, 403);
-
-        return $validated;
     }
 }
