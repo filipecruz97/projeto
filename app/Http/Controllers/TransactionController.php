@@ -5,11 +5,16 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreTransactionRequest;
 use App\Http\Requests\UpdateTransactionRequest;
 use App\Models\Transaction;
+use App\Services\TransactionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class TransactionController extends Controller
 {
+    public function __construct(
+        private TransactionService $transactionService,
+    ) {}
+
     public function index(Request $request)
     {
         $transactions = $request->user()
@@ -57,10 +62,7 @@ class TransactionController extends Controller
     {
         $validated = $request->validated();
 
-        $this->ensureCategoryBelongsToUser($request, $validated['category_id']);
-        $request->user()
-            ->transactions()
-            ->create($validated);
+        $this->transactionService->create($request->user(), $validated);
 
         return redirect()
             ->route('transactions.index')
@@ -83,33 +85,19 @@ class TransactionController extends Controller
     {
         $validated = $request->validated();
 
-        $this->ensureCategoryBelongsToUser($request, $validated['category_id']);
-
-        $transaction->update($validated);
+        $this->transactionService->update($request->user(), $transaction, $validated);
 
         return redirect()
             ->route('transactions.index')
             ->with('success', 'Lançamento atualizado com sucesso.');
     }
 
-    public function destroy(Request $request, Transaction $transaction)
+    public function destroy(Request $request, Transaction $transaction): RedirectResponse
     {
-        abort_unless($transaction->user_id === $request->user()->id, 403);
-
-        $transaction->delete();
+        $this->transactionService->delete($request->user(), $transaction);
 
         return redirect()
             ->route('transactions.index')
             ->with('success', 'Lançamento excluído com sucesso.');
-    }
-
-    private function ensureCategoryBelongsToUser(Request $request, int|string $categoryId): void
-    {
-        $categoryBelongsToUser = $request->user()
-            ->categories()
-            ->where('id', $categoryId)
-            ->exists();
-
-        abort_unless($categoryBelongsToUser, 403);
     }
 }
